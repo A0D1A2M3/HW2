@@ -1,5 +1,9 @@
 package il.ac.tau.cs.software1.bigram;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.util.Locale;
 
@@ -79,8 +83,35 @@ public class BigramModel {
      * @post: mBigramCounts = prev(mBigramCounts)
      */
     public String[] buildVocabularyIndex(String fileName) throws IOException { // Question 1
-        // TODO: implement
-        return null;
+        String[] tempVocab = new String[MAX_VOCABULARY_SIZE];
+        int wordCount = 0;
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(fileName))) {
+            String line;
+            while ((line = reader.readLine()) != null && wordCount < MAX_VOCABULARY_SIZE) {
+                String[] tokens = line.split("\\s+");
+                for (int i = 0; i < tokens.length && wordCount < MAX_VOCABULARY_SIZE; i++) {
+                    if (tokens[i].isEmpty()) {
+                        continue;
+                    }
+                    String normalized = normalizeWord(tokens[i]);
+                    if (normalized != null && findIndex(tempVocab, normalized) == ELEMENT_NOT_FOUND) {
+                        tempVocab[wordCount] = normalized;
+                        wordCount++;
+                    }
+                }
+            }
+        }
+
+        if (wordCount == MAX_VOCABULARY_SIZE) {
+            return tempVocab;
+        }
+
+        String[] vocabulary = new String[wordCount];
+        for (int i = 0; i < wordCount; i++) {
+            vocabulary[i] = tempVocab[i];
+        }
+        return vocabulary;
     }
 
     /*
@@ -88,8 +119,28 @@ public class BigramModel {
      * @post: mBigramCounts = prev(mBigramCounts)
      */
     public int[][] buildCountsArray(String fileName, String[] vocabulary) throws IOException { // Question 2
-        // TODO: implement
-        return null;
+        int[][] counts = new int[vocabulary.length][vocabulary.length];
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(fileName))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int prevIndex = ELEMENT_NOT_FOUND;
+                String[] tokens = line.split("\\s+");
+                for (int i = 0; i < tokens.length; i++) {
+                    if (tokens[i].isEmpty()) {
+                        continue;
+                    }
+                    String normalized = normalizeWord(tokens[i]);
+                    int currIndex = findIndex(vocabulary, normalized);
+                    if (prevIndex != ELEMENT_NOT_FOUND && currIndex != ELEMENT_NOT_FOUND) {
+                        counts[prevIndex][currIndex]++;
+                    }
+                    prevIndex = currIndex;
+                }
+            }
+        }
+
+        return counts;
     }
 
     /*
@@ -97,14 +148,65 @@ public class BigramModel {
      * @pre: fileName is a legal file path
      */
     public void saveModel(String fileName) throws IOException { // Question 3
-        // TODO: implement
+        try (BufferedWriter vocWriter = new BufferedWriter(new FileWriter(fileName + VOC_FILE_SUFFIX))) {
+            vocWriter.write(mVocabulary.length + " words");
+            vocWriter.newLine();
+            for (int i = 0; i < mVocabulary.length; i++) {
+                vocWriter.write(i + "," + mVocabulary[i]);
+                vocWriter.newLine();
+            }
+        }
+
+        try (BufferedWriter countsWriter = new BufferedWriter(new FileWriter(fileName + COUNTS_FILE_SUFFIX))) {
+            for (int i = 0; i < mBigramCounts.length; i++) {
+                for (int j = 0; j < mBigramCounts[i].length; j++) {
+                    if (mBigramCounts[i][j] > 0) {
+                        countsWriter.write(i + "," + j + ":" + mBigramCounts[i][j]);
+                        countsWriter.newLine();
+                    }
+                }
+            }
+        }
     }
 
     /*
      * @pre: fileName is a legal file path
      */
     public void loadModel(String fileName) throws IOException { // Question 4
-        // TODO: implement
+        String[] newVocabulary;
+        int[][] newCounts;
+
+        try (BufferedReader vocReader = new BufferedReader(new FileReader(fileName + VOC_FILE_SUFFIX))) {
+            String firstLine = vocReader.readLine();
+            int spaceIndex = firstLine.indexOf(' ');
+            int numWords = Integer.parseInt(firstLine.substring(0, spaceIndex));
+
+            newVocabulary = new String[numWords];
+            newCounts = new int[numWords][numWords];
+
+            String line;
+            while ((line = vocReader.readLine()) != null) {
+                int commaIndex = line.indexOf(',');
+                int index = Integer.parseInt(line.substring(0, commaIndex));
+                String word = line.substring(commaIndex + 1);
+                newVocabulary[index] = word;
+            }
+        }
+
+        try (BufferedReader countsReader = new BufferedReader(new FileReader(fileName + COUNTS_FILE_SUFFIX))) {
+            String line;
+            while ((line = countsReader.readLine()) != null) {
+                int commaIndex = line.indexOf(',');
+                int colonIndex = line.indexOf(':');
+                int i = Integer.parseInt(line.substring(0, commaIndex));
+                int j = Integer.parseInt(line.substring(commaIndex + 1, colonIndex));
+                int count = Integer.parseInt(line.substring(colonIndex + 1));
+                newCounts[i][j] = count;
+            }
+        }
+
+        mVocabulary = newVocabulary;
+        mBigramCounts = newCounts;
     }
 
     /*
@@ -114,8 +216,25 @@ public class BigramModel {
      * @post: if sentence is probable, according to the model, $ret = true, else, $ret = false
      */
     public boolean isLegalSentence(String sentence) { // Question 5
-        // TODO: implement
-        return false;
+        if (sentence == null || sentence.isEmpty()) {
+            return true;
+        }
+
+        String[] words = sentence.split(" ");
+        int prevIndex = getWordIndex(words[0]);
+        if (prevIndex == ELEMENT_NOT_FOUND) {
+            return false;
+        }
+
+        for (int i = 1; i < words.length; i++) {
+            int currIndex = getWordIndex(words[i]);
+            if (currIndex == ELEMENT_NOT_FOUND || mBigramCounts[prevIndex][currIndex] == 0) {
+                return false;
+            }
+            prevIndex = currIndex;
+        }
+
+        return true;
     }
 
     ///////////////////////////////////////////////////////////////////////////
